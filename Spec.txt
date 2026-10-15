@@ -1,0 +1,77 @@
+Title: Music Tagger
+Description: This desktop application allows users to download from YouTube as either mp3 (audio only) or mp4 (full video) files. It allows users to tag their mp3 files with metadata such as title, artist, album, genre, and year. The application will also provide a user-friendly interface for managing and organizing the downloaded files.
+Platform: Desktop only (Windows, macOS, Linux). No mobile support.
+
+Specifications:
+1. Downloading:
+    - The application should allow users to input a YouTube URL and select the desired format:
+        - mp3: audio only. This is the music format and is the one that gets tagged.
+        - mp4: the whole video (video + audio). mp4 files are NOT tagged.
+    - The application should allow users to choose the download quality, defaulting to the highest available:
+        - mp3: selectable bitrate (e.g., 128 / 160 / 192 / 256 / 320 kbps), default 160 kbps (matches YouTube's typical source audio quality; higher bitrates only increase file size).
+        - mp4: selectable resolution (e.g., 360p / 480p / 720p / 1080p / best), default best available.
+    - The application should handle errors gracefully, such as invalid URLs or download failures, and provide appropriate error messages to the user.
+    - Anything that prevents a video from downloading (invalid/deleted/private/age-restricted/region-locked video, network error, conversion error, etc.) is treated as a failed download: it is logged and the queue continues.
+    - The application should display a progress bar or indicator during the download process to inform users of the download status, as well as the estimated time remaining for the download to complete.
+    - The application should show a log of what is happening during the download process, including any errors or warnings that may occur.
+    - The application should save the downloaded files in a user-specified directory, organized as follows:
+        - mp3 files are placed in a subfolder named after the album. If there is no album name, the file goes into a "No Album" subfolder. No other metadata (e.g., artist) creates subfolders.
+        - mp4 files are stored separately from mp3 files (e.g., in their own "Videos" folder) and are never mixed into the music library.
+    - The album used for the subfolder at download time comes from whatever metadata YouTube provides; if none is available, "No Album" is used.
+    - The application should support batch downloading of multiple YouTube URLs at once, allowing users to queue up multiple downloads, such as a playlist or multiple video links.
+    - Queue behavior:
+        - By default, downloads run one at a time (1 concurrent download).
+        - Users can enable multi-threaded downloading in settings and increase the number of concurrent downloads. When enabling this, the application shows a warning that more concurrent downloads may cause YouTube to throttle or temporarily block requests.
+        - Users can cancel an individual download or the whole queue.
+        - Users can retry a failed download (individually or "retry all failed").
+        - Pause/resume: implement only if it is relatively easy with the chosen download tool; otherwise it is out of scope.
+        - If a download fails, the queue continues with the next item. When the queue finishes, the user is notified with a summary of what succeeded, what was skipped, and what failed (and why).
+    - Duplicates:
+        - If the same audio (same YouTube video, mp3 format) has already been downloaded and the file still exists, it is skipped and logged as "skipped (duplicate)".
+        - If a file with the same name already exists in the target folder, it is skipped and logged as well.
+        - An explicit "re-download" from the history list overrides the duplicate check.
+    - The application should be compatible with Windows, macOS, and Linux and be developed using a cross-platform framework or library.
+
+2. Tagging Music Files (mp3 only):
+    - The application should allow users to edit metadata for their mp3 files, including title, artist, album, genre, and year.
+    - The application should provide a user-friendly interface for tagging music files, with options to edit metadata for individual files or multiple files at once.
+    - The application should support importing existing metadata from the downloaded files and allow users to modify it as needed. On download, tags should be pre-filled from YouTube metadata where available (e.g., title, artist/channel, album).
+    - Metadata validation:
+        - Metadata fields accept any Unicode text, including special characters and non-English languages (e.g., "AC/DC", "Beyoncé", "What's Up?", Japanese, Korean, Chinese, etc.).
+        - Leading/trailing whitespace is trimmed.
+        - Year must be a 4-digit number (or empty).
+        - When metadata is used to build file or folder names (e.g., the album subfolder), characters that are illegal in file names on any supported OS (/ \ : * ? " < > |) are replaced. This only affects the file/folder name, never the tag itself.
+    - When a file's album tag is changed, the file is automatically moved to the matching album subfolder (or "No Album" if the album is cleared). If a file with the same name already exists in the destination folder, the move is skipped and logged, and the user is notified.
+    - MusicBrainz lookup: for a selected song, the application searches the MusicBrainz API (using the song's title and artist, which the user can edit) and shows the top 10 matches (title, artist, album, year, genre, length, match score). The user chooses one; its values open in the tag editor for review before saving. Fields MusicBrainz does not provide keep the file's existing value. Requests respect MusicBrainz's rate limit (1 request per second) and identify the application with a User-Agent (optional contact email/URL in Settings).
+    - The application should save the updated metadata to the mp3 files as ID3 tags (ID3v2.4, UTF-8 encoded, so all languages are stored correctly).
+    - Album art: out of scope for now; leave blank.
+
+3. User Interface:
+    - The application should have a clean and intuitive user interface that is easy to navigate for users of all experience levels.
+    - Music (mp3) and Videos (mp4) are shown in separate tabs/sections. Videos do not appear in the music library and vice versa.
+    - The application should provide clear instructions and tooltips to guide users through the downloading and tagging processes.
+    - The application should allow users to view and manage their downloaded music files, including options to sort, filter, and search for specific files based on metadata.
+    - The window should resize cleanly and adapt to different screen sizes and resolutions (with a sensible minimum window size).
+    - Downloads, conversions, and tag writes must run in the background so the UI never freezes during interactions.
+    - The application should include a settings menu where users can customize preferences such as download location, default file format, default quality, number of concurrent downloads, and metadata editing options.
+    - The application should keep a history list of links that were downloaded, with the ability to re-download them if needed.
+
+4. Technology:
+    - Python version: >= 3.12.
+    - Dependency management: Poetry.
+    - Data validation and settings models: Pydantic.
+    - Downloading: yt-dlp (most reliable and actively maintained YouTube downloader).
+    - Audio/video conversion: FFmpeg (required by yt-dlp to produce mp3 and to merge mp4 video + audio). FFmpeg is an external program, not a Python package.
+        - On startup, the application checks whether FFmpeg (and ffprobe) is installed.
+        - If it is missing, downloading is disabled (Add to queue and Re-download are greyed out), and the user sees a clear message with install instructions and a "Check again" button. Tagging and browsing the library still work.
+        - Users can point the application to a custom FFmpeg folder in Settings if it is installed but not found automatically.
+    - Tagging: mutagen (reliable ID3 read/write with full Unicode support).
+    - GUI: PySide6 (Qt for Python). Native, fast, and responsive on all three desktop platforms, with built-in support for background threads, tables with sorting/filtering, tabs, and tooltips.
+    - Data storage: download history (and the record used for duplicate checks) is stored in a JSON-formatted file. User settings are also stored in a JSON file.
+
+5. Additional information:
+    - For testing the application, it will be set as debug mode.
+    - Until everything is working, the application will not be packaged into an executable file. It will be run as a Python script.
+
+6. TODO:
+    - Decide how users will update the application and yt-dlp (YouTube changes often and can break yt-dlp, so it needs a way to be updated).
