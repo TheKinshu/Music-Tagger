@@ -25,8 +25,8 @@ from PySide6.QtWidgets import (
 from ..library import MusicFile, scan_music
 from ..models import Settings, TrackMetadata
 from ..tagging import TagUpdate, apply_tags
+from ..musicbrainz import MusicBrainzMatch
 from .common import format_duration, move_to_trash, open_path, reveal_in_folder, run_in_background
-from .musicbrainz_dialog import MusicBrainzDialog
 from .tag_editor import TagEditorDialog
 
 log = logging.getLogger("music_tagger.music")
@@ -38,6 +38,8 @@ COLUMNS = ("Title", "Artist", "Album", "Genre", "Year", "Length", "File")
 
 class MusicTab(QWidget):
     files_moved = Signal(object)  # dict {old Path: new Path}
+    library_changed = Signal(object)  # list[MusicFile]
+    lookup_requested = Signal(object)  # Path
 
     def __init__(self, settings_provider: Callable[[], Settings], parent=None):
         super().__init__(parent)
@@ -87,7 +89,7 @@ class MusicTab(QWidget):
         self.edit_button = QPushButton("Edit tags…")
         self.edit_button.setToolTip("Edit tags of the selected files (or double-click a row). Select several files to edit them together.")
         self.lookup_button = QPushButton("Look up on MusicBrainz…")
-        self.lookup_button.setToolTip("Search MusicBrainz for the selected song's tags and pick from the top 10 matches")
+        self.lookup_button.setToolTip("Open the selected song in the MusicBrainz tab and search for its tags")
         self.lookup_button.clicked.connect(self.lookup_selected)
         self.open_button = QPushButton("Play")
         self.open_button.setToolTip("Open the selected file in your default music player")
@@ -167,6 +169,7 @@ class MusicTab(QWidget):
             self._reselect(selected)
         self._update_count()
         self._update_buttons()
+        self.library_changed.emit(files)
 
     def _reselect(self, paths: set[Path]) -> None:
         selection = self.table.selectionModel()
@@ -207,7 +210,7 @@ class MusicTab(QWidget):
         files = [self._files[str(p)] for p in self._selected_paths() if str(p) in self._files]
         if not files:
             return
-        dialog = TagEditorDialog(files, self.completions(), self)
+        dialog = TagEditorDialog(files, self.completions(), self, genius_token=self._settings().genius_token)
         if dialog.exec() != TagEditorDialog.DialogCode.Accepted:
             return
         changes = dialog.changes()
@@ -218,17 +221,21 @@ class MusicTab(QWidget):
         paths = self._selected_paths()
         if self._busy or len(paths) != 1 or str(paths[0]) not in self._files:
             return
-        file = self._files[str(paths[0])]
-        lookup = MusicBrainzDialog(file, self._settings().musicbrainz_contact, self)
-        if lookup.exec() != MusicBrainzDialog.DialogCode.Accepted:
+        self.lookup_requested.emit(paths[0])
+
+    def apply_match(self, file: MusicFile, match: MusicBrainzMatch) -> None:
+        """Review a MusicBrainz match in the tag editor, then save it to `file`."""
+        if self._busy:
+            QMessageBox.information(self, "Please wait", "Tags are still being saved. Try again in a moment.")
             return
-        match = lookup.selected_match()
-        if match is None:
-            return
+        file = self._files.get(str(file.path), file)  # use the latest tags
         # Keep the file's own value for anything MusicBrainz doesn't have (often genre).
         found = {k: v for k, v in match.to_metadata().model_dump().items() if v}
         merged = TrackMetadata(**{**file.meta.model_dump(), **found})
-        dialog = TagEditorDialog([file], self.completions(), self, initial=merged, source="MusicBrainz")
+        dialog = TagEditorDialog(
+            [file], self.completions(), self, initial=merged, source="MusicBrainz",
+            genius_token=self._settings().genius_token,
+        )
         if dialog.exec() == TagEditorDialog.DialogCode.Accepted:
             log.info("Applying MusicBrainz match '%s' by %s to %s", match.title, match.artist, file.path.name)
             self._save([file], dialog.changes())

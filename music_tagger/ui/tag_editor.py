@@ -9,15 +9,22 @@ from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
     QGridLayout,
+    QHBoxLayout,
+    QInputDialog,
     QLabel,
     QLineEdit,
     QMessageBox,
+    QPlainTextEdit,
+    QPushButton,
     QVBoxLayout,
 )
 from pydantic import ValidationError
 
+from ..genius import GeniusClient, GeniusHit
 from ..library import MusicFile
+from ..lyrics import format_lyrics
 from ..models import TrackMetadata
+from .common import run_in_background
 
 FIELDS = (
     ("title", "Title"),
@@ -33,6 +40,10 @@ _TOOLTIPS = {
     "genre": "Genre, e.g. Pop, Rock, K-Pop.",
     "year": "Release year: 4 digits, e.g. 1999. Leave empty if unknown.",
 }
+LYRICS_TOOLTIP = (
+    "Lyrics in the Genius layout: section headers such as [Verse 1: Artist] or [Chorus]\n"
+    "on their own line, one blank line between sections. Tidied automatically when saved."
+)
 COMMON_GENRES = (
     "Pop", "Rock", "Hip-Hop", "R&B", "Electronic", "Dance", "Jazz", "Classical", "Country", "Folk",
     "Indie", "Metal", "Punk", "Blues", "Soul", "Reggae", "Latin", "K-Pop", "J-Pop", "Soundtrack",
@@ -58,11 +69,13 @@ class TagEditorDialog(QDialog):
         parent=None,
         initial: TrackMetadata | None = None,
         source: str = "",
+        genius_token: str = "",
     ):
         """`initial` pre-fills the fields (single file) instead of the file's tags, e.g. from MusicBrainz."""
         super().__init__(parent)
         self.files = files
         self.multi = len(files) > 1
+        self.genius_token = genius_token
         self.setWindowTitle(f"Edit tags — {len(files)} files" if self.multi else f"Edit tags — {files[0].path.name}")
         self.setMinimumWidth(520)
 
@@ -115,15 +128,104 @@ class TagEditorDialog(QDialog):
         layout.addWidget(intro)
         layout.addLayout(grid)
         layout.addWidget(note)
+        # Lyrics differ per song, so they are only edited one file at a time.
+        self.lyrics_edit: QPlainTextEdit | None = None
+        if not self.multi:
+            layout.addLayout(self._lyrics_section((initial or files[0].meta).lyrics), 1)
+            self.resize(620, 680)
         layout.addWidget(buttons)
+
+    # ----- lyrics ----------------------------------------------------------
+
+    def _lyrics_section(self, lyrics: str) -> QVBoxLayout:
+        self.lyrics_edit = QPlainTextEdit(lyrics)
+        self.lyrics_edit.setToolTip(LYRICS_TOOLTIP)
+        self.lyrics_edit.setPlaceholderText("[Verse 1: Artist]\nFirst line\nSecond line\n\n[Chorus]\n…")
+        self.lyrics_edit.setMinimumHeight(220)
+        self.genius_button = QPushButton("Find on Genius…")
+        self.genius_button.setToolTip("Search Genius for this title and artist and fill in the lyrics")
+        self.genius_button.clicked.connect(self._find_lyrics)
+        tidy_button = QPushButton("Tidy")
+        tidy_button.setToolTip("Put the lyrics in the Genius layout now (this also happens when you save)")
+        tidy_button.clicked.connect(lambda: self.lyrics_edit.setPlainText(format_lyrics(self.lyrics_edit.toPlainText())))
+        self.lyrics_status = QLabel()
+        self.lyrics_status.setStyleSheet("color: gray;")
+
+        header = QHBoxLayout()
+        header.addWidget(QLabel("Lyrics:"))
+        header.addWidget(self.lyrics_status, 1)
+        header.addWidget(self.genius_button)
+        header.addWidget(tidy_button)
+        section = QVBoxLayout()
+        section.addLayout(header)
+        section.addWidget(self.lyrics_edit, 1)
+        return section
+
+    def _set_lyrics_busy(self, message: str) -> None:
+        self.genius_button.setEnabled(not message)
+        self.lyrics_status.setText(message)
+
+    def _find_lyrics(self) -> None:
+        title, artist = self.edits["title"].text(), self.edits["artist"].text()
+        try:
+            client = GeniusClient(self.genius_token)
+        except Exception as exc:
+            QMessageBox.information(self, "Genius", str(exc))
+            return
+        self._set_lyrics_busy("Searching Genius…")
+        run_in_background(
+            lambda: client.search(title, artist),
+            lambda hits: self._on_genius_hits(client, hits),
+            self._on_genius_failed,
+        )
+
+    def _on_genius_hits(self, client: GeniusClient, hits: list[GeniusHit]) -> None:
+        if not self.isVisible():
+            return
+        if not hits:
+            self._set_lyrics_busy("")
+            QMessageBox.information(self, "Genius", "No songs found on Genius. Check the title and artist.")
+            return
+        hit = hits[0]
+        if len(hits) > 1:
+            label, ok = QInputDialog.getItem(
+                self, "Choose the song", "Genius found several songs:", [h.label for h in hits], 0, False
+            )
+            if not ok:
+                self._set_lyrics_busy("")
+                return
+            hit = next(h for h in hits if h.label == label)
+        self._set_lyrics_busy(f"Loading lyrics for {hit.label}…")
+        run_in_background(lambda: client.lyrics(hit.url), lambda text: self._on_genius_lyrics(hit, text), self._on_genius_failed)
+
+    def _on_genius_lyrics(self, hit: GeniusHit, text: str) -> None:
+        if not self.isVisible():
+            return
+        self._set_lyrics_busy("")
+        current = self.lyrics_edit.toPlainText().strip()
+        if current and format_lyrics(current) != text and QMessageBox.question(
+            self, "Replace lyrics?", f"Replace the current lyrics with the ones from Genius ({hit.label})?"
+        ) != QMessageBox.StandardButton.Yes:
+            return
+        self.lyrics_edit.setPlainText(text)
+        self.lyrics_status.setText(f"From Genius: {hit.label}")
+
+    def _on_genius_failed(self, error: str) -> None:
+        if not self.isVisible():
+            return
+        self._set_lyrics_busy("")
+        QMessageBox.warning(self, "Genius", error)
 
     def changes(self) -> dict[str, str]:
         """The fields to write, as typed (validated in accept())."""
-        return {
+        changes = {
             field: edit.text()
             for field, edit in self.edits.items()
             if not self.multi or self.checks[field].isChecked()
         }
+        if self.lyrics_edit is not None:
+            changes["lyrics"] = self.lyrics_edit.toPlainText()
+        return changes
 
     def accept(self) -> None:
         try:

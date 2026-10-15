@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 )
 from pydantic import ValidationError
 
+from ..genius import TOKEN_HELP_URL
 from ..models import MAX_CONCURRENT_DOWNLOADS, MP3_BITRATES, VIDEO_QUALITIES, MediaFormat, Settings
 from .download_tab import quality_label
 from .tag_editor import validation_message
@@ -103,10 +104,18 @@ class SettingsDialog(QDialog):
             "Sent to MusicBrainz with each lookup so they can contact you if something goes wrong.\n"
             "Optional, but MusicBrainz recommends it."
         )
+        self.genius_token_edit = QLineEdit(settings.genius_token)
+        self.genius_token_edit.setEchoMode(QLineEdit.EchoMode.PasswordEchoOnEdit)
+        self.genius_token_edit.setPlaceholderText("Optional: the built-in token is used when empty")
+        self.genius_token_edit.setToolTip(
+            f"Free: sign in at {TOKEN_HELP_URL}, create an API client (any name and website),\n"
+            "click \"Generate Access Token\" and paste the token here."
+        )
         tagging = QGroupBox("Tagging")
         tagging_form = QFormLayout(tagging)
         tagging_form.addRow(self.prefill_check)
         tagging_form.addRow("MusicBrainz contact:", self.mb_contact_edit)
+        tagging_form.addRow("Genius access token:", self.genius_token_edit)
 
         # --- ffmpeg ---
         self.ffmpeg_edit = QLineEdit(settings.ffmpeg_location)
@@ -164,6 +173,7 @@ class SettingsDialog(QDialog):
                 max_concurrent_downloads=self.concurrent_spin.value(),
                 prefill_tags_from_youtube=self.prefill_check.isChecked(),
                 musicbrainz_contact=self.mb_contact_edit.text().strip(),
+                genius_token=self.genius_token_edit.text().strip(),
                 ffmpeg_location=self.ffmpeg_edit.text().strip(),
             )
         except ValidationError as exc:

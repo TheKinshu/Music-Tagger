@@ -11,6 +11,12 @@ Desktop app to download music (MP3) or videos (MP4) from YouTube and tag your MP
   - Linux: `sudo apt install ffmpeg`
 - Recommended: a JavaScript runtime (Deno or Node.js). YouTube needs one to unlock all formats, and yt-dlp uses it automatically.
 
+## Lyrics
+
+The tag editor (single file) has a **Lyrics** box. Lyrics are saved in the mp3 (ID3 `USLT` frame) in the Genius.com layout: `[Verse 1: Artist]` / `[Chorus]` headers on their own line and one blank line between sections. They're tidied into that layout when you save, or when you click **Tidy**.
+
+**Find on Genius…** searches Genius for the title and artist and fills in the lyrics. It needs a free access token: sign in at <https://genius.com/api-clients>, create an API client, click "Generate Access Token" and paste it into Settings → Tagging. The lyrics are read from the Genius web page, so this may stop working if Genius changes their site.
+
 ## Run
 
 ```sh
@@ -42,6 +48,9 @@ music_tagger/
   storage.py       JSON persistence (settings.json, history.json)
   downloader.py    yt-dlp wrapper (no GUI code)
   tagging.py       ID3 read/write (mutagen) + moving files when the album changes
+  lyrics.py        Formatting lyrics in the Genius layout
+  genius.py        Genius search + reading lyrics from song pages
+  musicbrainz.py   MusicBrainz lookups
   filenames.py     Safe file/folder names
   ffmpeg.py        FFmpeg detection
   library.py       Scanning the Music / Videos folders

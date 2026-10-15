@@ -20,6 +20,7 @@ from .download_queue import DownloadQueue, Job, JobState
 from .download_tab import DownloadTab
 from .history_tab import HistoryTab
 from .music_tab import MusicTab
+from .musicbrainz_tab import MusicBrainzTab
 from .settings_dialog import SettingsDialog
 from .videos_tab import VideosTab
 
@@ -44,18 +45,19 @@ class MainWindow(QMainWindow):
 
         self.download_tab = DownloadTab(self.queue, self.settings)
         self.music_tab = MusicTab(lambda: self.settings)
+        self.musicbrainz_tab = MusicBrainzTab(lambda: self.settings)
         self.videos_tab = VideosTab(lambda: self.settings)
         self.history_tab = HistoryTab(self.history)
         self.tabs = QTabWidget()
         self.tabs.setDocumentMode(True)
-        self.tabs.addTab(self.download_tab, "Download")
-        self.tabs.addTab(self.music_tab, "Music")
-        self.tabs.addTab(self.videos_tab, "Videos")
-        self.tabs.addTab(self.history_tab, "History")
-        self.tabs.setTabToolTip(0, "Download music (MP3) or videos (MP4) from YouTube")
-        self.tabs.setTabToolTip(1, "Your downloaded music: search, sort and edit tags")
-        self.tabs.setTabToolTip(2, "Your downloaded videos")
-        self.tabs.setTabToolTip(3, "Links you have downloaded; re-download them from here")
+        for widget, name, tip in (
+            (self.download_tab, "Download", "Download music (MP3) or videos (MP4) from YouTube"),
+            (self.music_tab, "Music", "Your downloaded music: search, sort and edit tags"),
+            (self.musicbrainz_tab, "MusicBrainz", "Search MusicBrainz for song tags and apply one of the top 10 results"),
+            (self.videos_tab, "Videos", "Your downloaded videos"),
+            (self.history_tab, "History", "Links you have downloaded; re-download them from here"),
+        ):
+            self.tabs.setTabToolTip(self.tabs.addTab(widget, name), tip)
         self.setCentralWidget(self.tabs)
 
         self.ffmpeg_label = QLabel()
@@ -66,6 +68,9 @@ class MainWindow(QMainWindow):
         self.queue.file_downloaded.connect(self._on_file_downloaded)
         self.queue.batch_finished.connect(self._on_batch_finished)
         self.music_tab.files_moved.connect(self._on_files_moved)
+        self.music_tab.library_changed.connect(self.musicbrainz_tab.set_library)
+        self.music_tab.lookup_requested.connect(self._lookup_on_musicbrainz)
+        self.musicbrainz_tab.apply_requested.connect(self.music_tab.apply_match)
         self.history_tab.redownload_requested.connect(self._redownload)
 
         self._build_menu()
@@ -158,7 +163,12 @@ class MainWindow(QMainWindow):
         else:
             self.videos_tab.schedule_refresh()
 
+    def _lookup_on_musicbrainz(self, path: Path) -> None:
+        self.tabs.setCurrentWidget(self.musicbrainz_tab)
+        self.musicbrainz_tab.select_file(path, query=True)
+
     def _on_files_moved(self, moves: dict[Path, Path]) -> None:
+        self.musicbrainz_tab.update_paths(moves)
         try:
             self.history.update_paths(moves)
         except OSError as exc:

@@ -9,7 +9,7 @@ import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
-from mutagen.id3 import ID3, TALB, TCON, TDRC, TIT2, TPE1, Encoding, ID3NoHeaderError
+from mutagen.id3 import ID3, TALB, TCON, TDRC, TIT2, TPE1, USLT, Encoding, ID3NoHeaderError
 
 from .filenames import album_dir_name
 from .models import TrackMetadata
@@ -36,7 +36,8 @@ def read_tags(path: Path) -> TrackMetadata:
             values[field] = match.group(0) if match else ""
         else:
             values[field] = ", ".join(str(t) for t in frame.text)
-    return TrackMetadata(**values)
+    lyrics = next((frame.text for frame in tags.getall("USLT") if frame.text.strip()), "")
+    return TrackMetadata(**values, lyrics=lyrics)
 
 
 def write_tags(path: Path, meta: TrackMetadata) -> None:
@@ -50,6 +51,10 @@ def write_tags(path: Path, meta: TrackMetadata) -> None:
         value = getattr(meta, field)
         if value:
             tags.add(frame_cls(encoding=Encoding.UTF8, text=[value]))
+    # Unsynchronized lyrics; "eng" is what iTunes / Apple Music write and read.
+    tags.delall("USLT")
+    if meta.lyrics:
+        tags.add(USLT(encoding=Encoding.UTF8, lang="eng", desc="", text=meta.lyrics))
     tags.save(path, v2_version=4)
 
 

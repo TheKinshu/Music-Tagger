@@ -9,6 +9,8 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from .lyrics import format_lyrics
+
 MP3_BITRATES = (128, 160, 192, 256, 320)
 DEFAULT_MP3_BITRATE = 160
 VIDEO_QUALITIES = ("best", "1080", "720", "480", "360")
@@ -32,6 +34,7 @@ class TrackMetadata(BaseModel):
 
     Any Unicode text is allowed (special characters, any language). Values are
     trimmed and control characters removed; year must be 4 digits or empty.
+    Lyrics keep their line breaks and are put in the Genius layout (see lyrics.py).
     """
 
     model_config = ConfigDict(frozen=True)
@@ -41,6 +44,7 @@ class TrackMetadata(BaseModel):
     album: str = ""
     genre: str = ""
     year: str = ""
+    lyrics: str = ""
 
     @field_validator("title", "artist", "album", "genre", "year", mode="before")
     @classmethod
@@ -60,6 +64,15 @@ class TrackMetadata(BaseModel):
             raise ValueError("Year must be a 4-digit number (e.g. 1999) or left empty")
         return value
 
+    @field_validator("lyrics", mode="before")
+    @classmethod
+    def _format_lyrics(cls, value: object) -> str:
+        if value is None:
+            return ""
+        if not isinstance(value, str):
+            raise TypeError("must be text")
+        return format_lyrics(value)
+
 
 class Settings(BaseModel):
     download_dir: Path = Field(default_factory=lambda: Path.home() / "Music" / "Music Tagger")
@@ -71,6 +84,8 @@ class Settings(BaseModel):
     prefill_tags_from_youtube: bool = True
     # Optional contact (email or URL) sent to MusicBrainz, which asks clients to identify themselves.
     musicbrainz_contact: str = ""
+    # Genius API access token, needed to find lyrics (https://genius.com/api-clients).
+    genius_token: str = ""
     # Optional folder (or binary path) for FFmpeg when it is not on PATH.
     ffmpeg_location: str = ""
 

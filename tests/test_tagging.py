@@ -70,3 +70,11 @@ def test_scan_music(mp3_file, tmp_path):
     assert [f.path for f in files] == [song]
     assert files[0].meta.title == "T"
     assert files[0].duration and files[0].duration > 0.5
+
+
+def test_lyrics_roundtrip(mp3_file):
+    lyrics = "[Verse 1: 아이유]\n첫 번째 줄\nSecond line\n\n[Chorus]\nHook"
+    write_tags(mp3_file, TrackMetadata(title="A", lyrics=lyrics))
+    assert read_tags(mp3_file).lyrics == lyrics
+    write_tags(mp3_file, TrackMetadata(title="A"))
+    assert read_tags(mp3_file).lyrics == ""
