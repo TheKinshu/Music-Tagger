@@ -23,6 +23,7 @@ from .filenames import album_dir_name, sanitize_filename, track_file_stem
 from .models import MediaFormat, TrackMetadata
 from .storage import HistoryStore
 from .tagging import write_tags
+from .ytdlp_updater import with_update_hint
 
 log = logging.getLogger(__name__)
 
@@ -278,7 +279,7 @@ def download(
         return result
     except Exception as exc:  # last-resort guard so one bad video never stops the queue
         log.debug("%sUnexpected error", prefix, exc_info=True)
-        return DownloadResult(Outcome.FAILED, clean_error(exc))
+        return DownloadResult(Outcome.FAILED, with_update_hint(clean_error(exc)))
 
 
 def _download(
@@ -295,7 +296,7 @@ def _download(
         with YoutubeDL({**_base_opts(ctx, prefix), "format": selector}) as ydl:
             info = ydl.extract_info(request.url, download=False)
     except Exception as exc:
-        return DownloadResult(Outcome.FAILED, clean_error(exc))
+        return DownloadResult(Outcome.FAILED, with_update_hint(clean_error(exc)))
     if not info:
         return DownloadResult(Outcome.FAILED, "No video information was returned")
     if info.get("_type") in ("playlist", "multi_video"):
@@ -369,7 +370,7 @@ def _download(
             return DownloadResult(Outcome.CANCELLED, "Cancelled", title, video_id)
         if flags.pause.is_set():
             return DownloadResult(Outcome.PAUSED, "Paused", title, video_id, partial_base=output_base)
-        return DownloadResult(Outcome.FAILED, clean_error(exc), title, video_id)
+        return DownloadResult(Outcome.FAILED, with_update_hint(clean_error(exc)), title, video_id)
 
     if not final_path.exists():
         return DownloadResult(Outcome.FAILED, f"Download finished but {final_path.name} was not created", title, video_id)

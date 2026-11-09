@@ -9,6 +9,7 @@ import sys
 from logging.handlers import RotatingFileHandler
 
 from . import APP_NAME, __version__
+from . import ytdlp_updater
 from .config import log_dir
 
 
@@ -39,6 +40,7 @@ def main(argv: list[str] | None = None) -> int:
     args = _parse_args(argv)
     debug = args.debug or os.environ.get("MUSIC_TAGGER_DEBUG", "").lower() in ("1", "true", "yes")
     _setup_logging(debug)
+    ytdlp_updater.activate()  # must precede the first `import yt_dlp`
 
     from PySide6.QtWidgets import QApplication
 

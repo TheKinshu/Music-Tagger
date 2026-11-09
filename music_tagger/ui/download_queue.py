@@ -28,6 +28,7 @@ from ..downloader import (
 )
 from ..models import HistoryEntry, HistoryStatus, MediaFormat
 from ..storage import HistoryStore
+from ..ytdlp_updater import with_update_hint
 from .common import call_on_ui_thread
 
 log = logging.getLogger("music_tagger.queue")
@@ -152,7 +153,7 @@ class DownloadQueue(QObject):
                 items = expand_url(job.url, ctx)
                 call_on_ui_thread(lambda: self._on_resolved(job.id, items, None))
             except Exception as exc:
-                error = clean_error(exc)
+                error = with_update_hint(clean_error(exc))
                 call_on_ui_thread(lambda: self._on_resolved(job.id, [], error))
 
         threading.Thread(target=work, daemon=True).start()

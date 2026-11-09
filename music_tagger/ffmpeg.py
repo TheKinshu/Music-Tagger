@@ -31,11 +31,22 @@ class FfmpegStatus:
     version: str = ""
 
 
+def _bundled_dir() -> Path | None:
+    """The `ffmpeg` folder shipped inside a PyInstaller build, if any."""
+    root = getattr(sys, "_MEIPASS", None)
+    return Path(root) / "ffmpeg" if root else None
+
+
 def _find(name: str, configured: str) -> Path | None:
     if configured:
         base = Path(configured).expanduser()
         candidate = base / f"{name}{_EXE}" if base.is_dir() else base.parent / f"{name}{_EXE}"
         return candidate if candidate.is_file() else None
+    bundled = _bundled_dir()
+    if bundled is not None:
+        candidate = bundled / f"{name}{_EXE}"
+        if candidate.is_file():
+            return candidate
     found = shutil.which(name)
     if found:
         return Path(found)

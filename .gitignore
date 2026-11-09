@@ -36,3 +36,6 @@ desktop.ini
 
 # Logs
 *.log
+
+# Bundled third-party binaries for packaging
+packaging/vendor/

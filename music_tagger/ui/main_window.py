@@ -80,7 +80,26 @@ class MainWindow(QMainWindow):
         self.videos_tab.refresh()
         if not self.ffmpeg.available:
             QTimer.singleShot(0, lambda: self._show_ffmpeg_missing())
+        self._auto_update_ytdlp()
         log.info("%s %s started%s. Saving to %s", APP_NAME, __version__, " in debug mode" if debug else "", self.settings.download_dir)
+
+    def _auto_update_ytdlp(self) -> None:
+        """Quietly install a newer yt-dlp in the background (skipped in debug mode)."""
+        from .. import ytdlp_updater
+        from .common import run_in_background
+
+        if self.debug:
+            log.info("Debug mode: skipping the automatic yt-dlp update check")
+            return
+
+        def done(result: ytdlp_updater.UpdateCheck) -> None:
+            if result.update_available:
+                log.info("yt-dlp %s was installed. Restart the app to use it.", result.latest)
+                self.statusBar().showMessage(f"yt-dlp updated to {result.latest}. Restart to apply.", 30000)
+            else:
+                log.debug("yt-dlp %s is up to date", result.current)
+
+        run_in_background(ytdlp_updater.update, done, lambda msg: log.info("yt-dlp update check skipped: %s", msg))
 
     # ----- setup ---------------------------------------------------------
 

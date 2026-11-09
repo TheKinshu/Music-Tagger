@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QFormLayout,
     QGroupBox,
     QHBoxLayout,
+    QLabel,
     QLineEdit,
     QMessageBox,
     QPushButton,
@@ -23,7 +24,9 @@ from PySide6.QtWidgets import (
 from pydantic import ValidationError
 
 from ..genius import TOKEN_HELP_URL
+from .. import ytdlp_updater
 from ..models import MAX_CONCURRENT_DOWNLOADS, MP3_BITRATES, VIDEO_QUALITIES, LyricsSource, MediaFormat, Settings
+from .common import run_in_background
 from .download_tab import quality_label
 from .tag_editor import validation_message
 
@@ -138,6 +141,16 @@ class SettingsDialog(QDialog):
         ffmpeg_form = QFormLayout(ffmpeg_box)
         ffmpeg_form.addRow("FFmpeg folder:", _path_row(self.ffmpeg_edit, browse_ffmpeg))
 
+        # --- yt-dlp ---
+        self.ytdlp_label = QLabel(f"Version in use: {ytdlp_updater.current_version()}")
+        self.ytdlp_button = QPushButton("Check for updates")
+        self.ytdlp_button.setToolTip("YouTube changes often; if downloads start failing, update yt-dlp here.")
+        self.ytdlp_button.clicked.connect(self._update_ytdlp)
+        ytdlp_box = QGroupBox("yt-dlp (YouTube downloader)")
+        ytdlp_form = QFormLayout(ytdlp_box)
+        ytdlp_form.addRow(self.ytdlp_label)
+        ytdlp_form.addRow(self.ytdlp_button)
+
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
@@ -146,6 +159,7 @@ class SettingsDialog(QDialog):
         layout.addWidget(downloads)
         layout.addWidget(tagging)
         layout.addWidget(ffmpeg_box)
+        layout.addWidget(ytdlp_box)
         layout.addWidget(buttons)
 
     def _on_multi_toggled(self, checked: bool) -> None:
@@ -158,6 +172,24 @@ class SettingsDialog(QDialog):
             self.multi_check.blockSignals(False)
             checked = False
         self.concurrent_spin.setEnabled(checked)
+
+    def _update_ytdlp(self) -> None:
+        self.ytdlp_button.setEnabled(False)
+        self.ytdlp_label.setText("Updating yt-dlp…")
+
+        def done(result: ytdlp_updater.UpdateCheck) -> None:
+            self.ytdlp_button.setEnabled(True)
+            if result.update_available:
+                self.ytdlp_label.setText(f"Version {result.latest} installed. Restart the app to use it.")
+            else:
+                self.ytdlp_label.setText(f"Version in use: {result.current} (up to date)")
+
+        def failed(message: str) -> None:
+            self.ytdlp_button.setEnabled(True)
+            self.ytdlp_label.setText(f"Version in use: {ytdlp_updater.current_version()}")
+            QMessageBox.warning(self, "yt-dlp update", message)
+
+        run_in_background(ytdlp_updater.update, done, failed)
 
     def _browse_dir(self) -> None:
         folder = QFileDialog.getExistingDirectory(self, "Choose download folder", self.dir_edit.text())
