@@ -101,6 +101,9 @@ class SettingsDialog(QDialog):
             "Guess title, artist, album and year from the video's information.\n"
             "When off, only the title is filled in."
         )
+        self.thumbnail_check = QCheckBox("Add the YouTube thumbnail as cover art to downloaded MP3s")
+        self.thumbnail_check.setChecked(settings.embed_thumbnail)
+        self.thumbnail_check.setToolTip("You can also add or change cover art for any song from its Edit tags window.")
         self.mb_contact_edit = QLineEdit(settings.musicbrainz_contact)
         self.mb_contact_edit.setPlaceholderText("Optional: your email or website")
         self.mb_contact_edit.setToolTip(
@@ -127,6 +130,7 @@ class SettingsDialog(QDialog):
         tagging = QGroupBox("Tagging")
         tagging_form = QFormLayout(tagging)
         tagging_form.addRow(self.prefill_check)
+        tagging_form.addRow(self.thumbnail_check)
         tagging_form.addRow("MusicBrainz contact:", self.mb_contact_edit)
         tagging_form.addRow("Find lyrics on:", self.lyrics_source_combo)
         tagging_form.addRow("Genius access token:", self.genius_token_edit)
@@ -215,6 +219,7 @@ class SettingsDialog(QDialog):
                 multithread_enabled=self.multi_check.isChecked(),
                 max_concurrent_downloads=self.concurrent_spin.value(),
                 prefill_tags_from_youtube=self.prefill_check.isChecked(),
+                embed_thumbnail=self.thumbnail_check.isChecked(),
                 musicbrainz_contact=self.mb_contact_edit.text().strip(),
                 lyrics_source=LyricsSource(self.lyrics_source_combo.currentData()),
                 genius_token=self.genius_token_edit.text().strip(),

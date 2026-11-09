@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QBuffer, QByteArray, QIODevice, Qt
+from PySide6.QtGui import QImage, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox,
     QCompleter,
     QDialog,
     QDialogButtonBox,
+    QFileDialog,
     QGridLayout,
     QHBoxLayout,
     QInputDialog,
@@ -25,6 +27,7 @@ from ..genius import GeniusClient, GeniusHit
 from ..library import MusicFile
 from ..lyrics import format_lyrics
 from ..models import LyricsSource, TrackMetadata
+from ..tagging import CoverChange, read_cover
 from .common import run_in_background
 
 FIELDS = (
@@ -49,6 +52,27 @@ COMMON_GENRES = (
     "Pop", "Rock", "Hip-Hop", "R&B", "Electronic", "Dance", "Jazz", "Classical", "Country", "Folk",
     "Indie", "Metal", "Punk", "Blues", "Soul", "Reggae", "Latin", "K-Pop", "J-Pop", "Soundtrack",
 )
+
+
+COVER_MAX_SIZE = 1000  # pixels; larger images are scaled down to keep files small
+COVER_PREVIEW_SIZE = 110
+
+
+def image_file_to_jpeg(path: str) -> bytes:
+    """Load any image Qt can read and return it as JPEG bytes, at most COVER_MAX_SIZE pixels wide/high."""
+    image = QImage(path)
+    if image.isNull():
+        raise ValueError("That file is not an image that can be read.")
+    if max(image.width(), image.height()) > COVER_MAX_SIZE:
+        image = image.scaled(
+            COVER_MAX_SIZE, COVER_MAX_SIZE, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation
+        )
+    data = QByteArray()
+    buffer = QBuffer(data)
+    buffer.open(QIODevice.OpenModeFlag.WriteOnly)
+    if not image.convertToFormat(QImage.Format.Format_RGB32).save(buffer, "JPEG", 90):
+        raise ValueError("The image could not be converted.")
+    return bytes(data)
 
 
 def validation_message(exc: ValidationError) -> str:
@@ -120,7 +144,7 @@ class TagEditorDialog(QDialog):
         )
         intro.setWordWrap(True)
         intro.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        note = QLabel("Changing the album moves the file into that album's folder.")
+        note = QLabel("Saving renames the file to \"Title - Artist\" and moves it into the album's folder.")
         note.setStyleSheet("color: gray;")
 
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
@@ -133,10 +157,77 @@ class TagEditorDialog(QDialog):
         layout.addWidget(note)
         # Lyrics differ per song, so they are only edited one file at a time.
         self.lyrics_edit: QPlainTextEdit | None = None
+        self._cover_change: CoverChange | None = None
         if not self.multi:
+            layout.addLayout(self._cover_section(files[0]))
             layout.addLayout(self._lyrics_section((initial or files[0].meta).lyrics), 1)
             self.resize(620, 680)
         layout.addWidget(buttons)
+
+    # ----- cover art -------------------------------------------------------
+
+    def _cover_section(self, file: MusicFile) -> QHBoxLayout:
+        self._cover_data: bytes | None = None
+        try:
+            self._cover_data = read_cover(file.path)
+        except Exception:
+            pass
+        self.cover_preview = QLabel()
+        self.cover_preview.setFixedSize(COVER_PREVIEW_SIZE, COVER_PREVIEW_SIZE)
+        self.cover_preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.cover_preview.setStyleSheet("border: 1px solid gray; color: gray;")
+        choose = QPushButton("Choose image…")
+        choose.setToolTip("Use a JPEG, PNG or other image file as this song's cover art")
+        choose.clicked.connect(self._choose_cover)
+        self.cover_remove = QPushButton("Remove")
+        self.cover_remove.clicked.connect(self._remove_cover)
+        buttons = QVBoxLayout()
+        buttons.addWidget(QLabel("Cover art:"))
+        buttons.addWidget(choose)
+        buttons.addWidget(self.cover_remove)
+        buttons.addStretch(1)
+        section = QHBoxLayout()
+        section.addWidget(self.cover_preview)
+        section.addLayout(buttons)
+        section.addStretch(1)
+        self._show_cover()
+        return section
+
+    def _show_cover(self) -> None:
+        pixmap = QPixmap()
+        if self._cover_data and pixmap.loadFromData(self._cover_data):
+            self.cover_preview.setPixmap(
+                pixmap.scaled(COVER_PREVIEW_SIZE, COVER_PREVIEW_SIZE, Qt.AspectRatioMode.KeepAspectRatio,
+                              Qt.TransformationMode.SmoothTransformation)
+            )
+        else:
+            self.cover_preview.setPixmap(QPixmap())
+            self.cover_preview.setText("No cover")
+        self.cover_remove.setEnabled(self._cover_data is not None)
+
+    def _choose_cover(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Choose cover art", "", "Images (*.jpg *.jpeg *.png *.webp *.bmp *.gif);;All files (*)"
+        )
+        if not path:
+            return
+        try:
+            data = image_file_to_jpeg(path)
+        except ValueError as exc:
+            QMessageBox.warning(self, "Cover art", str(exc))
+            return
+        self._cover_data = data
+        self._cover_change = CoverChange(data)
+        self._show_cover()
+
+    def _remove_cover(self) -> None:
+        self._cover_data = None
+        self._cover_change = CoverChange(None)
+        self._show_cover()
+
+    def cover_change(self) -> CoverChange | None:
+        """Set when the user chose or removed cover art; None means leave it as is."""
+        return self._cover_change
 
     # ----- lyrics ----------------------------------------------------------
 

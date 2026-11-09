@@ -99,7 +99,7 @@ def test_existing_file_is_skipped(tmp_path, monkeypatch):
         def process_ie_result(self, *a, **k): raise AssertionError("should not download")
 
     monkeypatch.setattr("music_tagger.downloader.YoutubeDL", FakeYDL)
-    existing = tmp_path / "Music" / "No Album" / "Band - Song.mp3"
+    existing = tmp_path / "Music" / "No Album" / "Song - Band.mp3"
     existing.parent.mkdir(parents=True)
     existing.write_bytes(b"x")
     ctx = DownloadContext(tmp_path / "Music", tmp_path / "Videos", "", True)
@@ -109,3 +109,19 @@ def test_existing_file_is_skipped(tmp_path, monkeypatch):
     )
     assert result.outcome is Outcome.SKIPPED
     assert result.file_path == existing
+
+
+def test_thumbnail_urls_prefers_best_jpeg_and_skips_webp():
+    from music_tagger.downloader import thumbnail_urls
+
+    info = {"thumbnails": [
+        {"url": "https://i.ytimg.com/vi/x/default.jpg"},
+        {"url": "https://i.ytimg.com/vi_webp/x/maxres.webp"},
+        {"url": "https://i.ytimg.com/vi/x/maxresdefault.jpg?sqp=1"},
+        {"url": "https://i.ytimg.com/vi/x/hq720.jpg"},
+    ]}
+    assert thumbnail_urls(info) == [
+        "https://i.ytimg.com/vi/x/hq720.jpg",
+        "https://i.ytimg.com/vi/x/maxresdefault.jpg?sqp=1",
+        "https://i.ytimg.com/vi/x/default.jpg",
+    ]

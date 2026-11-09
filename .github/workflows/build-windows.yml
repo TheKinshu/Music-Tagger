@@ -1,0 +1,30 @@
+name: Build Windows app
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install poetry poetry-plugin-export pyinstaller
+      - run: poetry export --without-hashes -o requirements.txt
+      - run: pip install -r requirements.txt .
+      - name: Download FFmpeg
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip -OutFile ffmpeg.zip
+          Expand-Archive ffmpeg.zip ffmpeg-tmp
+          New-Item -ItemType Directory packaging/vendor/ffmpeg -Force
+          Get-ChildItem ffmpeg-tmp -Recurse -Include ffmpeg.exe,ffprobe.exe | Copy-Item -Destination packaging/vendor/ffmpeg
+      - run: pyinstaller packaging/music-tagger.spec --noconfirm
+      - run: Compress-Archive dist/MusicTagger MusicTagger-windows.zip
+        shell: pwsh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MusicTagger-windows
+          path: MusicTagger-windows.zip

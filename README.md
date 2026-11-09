@@ -37,7 +37,7 @@ The tests never contact YouTube. The tag tests need FFmpeg to create a sample MP
 
 ## Where things are saved
 
-- Downloads: `<download folder>/Music/<Album or "No Album">/Artist - Title.mp3` and `<download folder>/Videos/Title.mp4` (the folder is set in Settings; default `~/Music/Music Tagger`)
+- Downloads: `<download folder>/Music/<Album or "No Album">/Title - Artist.mp3` and `<download folder>/Videos/Title.mp4` (the folder is set in Settings; default `~/Music/Music Tagger`)
 - Settings, history (`history.json`) and debug logs: the app data folder (`~/Library/Application Support/MusicTagger` on macOS, `%LOCALAPPDATA%\MusicTagger` on Windows, `~/.local/share/MusicTagger` on Linux)
 
 ## Project layout

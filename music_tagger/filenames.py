@@ -39,7 +39,7 @@ def album_dir_name(album: str) -> str:
 
 def track_file_stem(meta: TrackMetadata) -> str:
     if meta.artist and meta.title:
-        stem = f"{meta.artist} - {meta.title}"
+        stem = f"{meta.title} - {meta.artist}"
     else:
         stem = meta.title or meta.artist
     return sanitize_filename(stem)

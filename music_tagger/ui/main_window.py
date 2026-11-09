@@ -142,6 +142,7 @@ class MainWindow(QMainWindow):
             videos_dir=self.settings.videos_dir,
             ffmpeg_location=self.ffmpeg.location,
             prefill_tags=self.settings.prefill_tags_from_youtube,
+            embed_thumbnail=self.settings.embed_thumbnail,
             debug=self.debug,
         )
 

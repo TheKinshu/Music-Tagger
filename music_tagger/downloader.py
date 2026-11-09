@@ -16,13 +16,14 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
+import requests
 from pydantic import ValidationError
 from yt_dlp import YoutubeDL
 
 from .filenames import album_dir_name, sanitize_filename, track_file_stem
 from .models import MediaFormat, TrackMetadata
 from .storage import HistoryStore
-from .tagging import write_tags
+from .tagging import image_mime, write_cover, write_tags
 from .ytdlp_updater import with_update_hint
 
 log = logging.getLogger(__name__)
@@ -59,6 +60,7 @@ class DownloadContext:
     ffmpeg_location: str
     prefill_tags: bool
     debug: bool = False
+    embed_thumbnail: bool = True
 
 
 @dataclass(frozen=True)
@@ -91,6 +93,31 @@ class DownloadResult:
 
 class _Stop(Exception):
     """Raised from a progress hook to abort yt-dlp when the user cancels or pauses."""
+
+
+def thumbnail_urls(info: dict[str, Any]) -> list[str]:
+    """JPEG/PNG thumbnail URLs from YouTube's data, best first (yt-dlp lists them worst to best)."""
+    urls = [
+        t["url"]
+        for t in info.get("thumbnails") or []
+        if t.get("url") and urlparse(t["url"]).path.lower().endswith((".jpg", ".jpeg", ".png"))
+    ]
+    urls.reverse()
+    if info.get("thumbnail") and info["thumbnail"] not in urls:
+        urls.append(info["thumbnail"])
+    return urls[:4]
+
+
+def fetch_thumbnail(info: dict[str, Any]) -> bytes | None:
+    for url in thumbnail_urls(info):
+        try:
+            response = requests.get(url, timeout=15)
+            response.raise_for_status()
+        except requests.RequestException:
+            continue
+        if image_mime(response.content):
+            return response.content
+    return None
 
 
 def clean_error(exc: BaseException | str) -> str:
@@ -380,4 +407,13 @@ def _download(
             write_tags(final_path, meta)
         except Exception as exc:
             log.warning("%sDownloaded, but writing tags failed: %s", prefix, exc)
+        if ctx.embed_thumbnail:
+            try:
+                cover = fetch_thumbnail(info)
+                if cover:
+                    write_cover(final_path, cover)
+                else:
+                    log.info("%sNo usable thumbnail found; saved without cover art", prefix)
+            except Exception as exc:  # cover art is optional; never fail the download for it
+                log.warning("%sDownloaded, but embedding the thumbnail failed: %s", prefix, exc)
     return DownloadResult(Outcome.DONE, f"Saved to {final_path}", title, video_id, final_path)

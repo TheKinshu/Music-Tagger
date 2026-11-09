@@ -95,6 +95,7 @@ class Settings(BaseModel):
     multithread_enabled: bool = False
     max_concurrent_downloads: int = Field(default=2, ge=2, le=MAX_CONCURRENT_DOWNLOADS)
     prefill_tags_from_youtube: bool = True
+    embed_thumbnail: bool = True
     # Optional contact (email or URL) sent to MusicBrainz, which asks clients to identify themselves.
     musicbrainz_contact: str = ""
     lyrics_source: LyricsSource = LyricsSource.AZLYRICS_THEN_GENIUS

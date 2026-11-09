@@ -41,10 +41,11 @@ Specifications:
         - Leading/trailing whitespace is trimmed.
         - Year must be a 4-digit number (or empty).
         - When metadata is used to build file or folder names (e.g., the album subfolder), characters that are illegal in file names on any supported OS (/ \ : * ? " < > |) are replaced. This only affects the file/folder name, never the tag itself.
+    - When tags are saved, the file is also renamed to "Title - Artist" (just the title or just the artist if only one is set; the name is kept if both are empty). If a file with that name already exists in the destination folder, the rename is skipped and the user is notified.
     - When a file's album tag is changed, the file is automatically moved to the matching album subfolder (or "No Album" if the album is cleared). If a file with the same name already exists in the destination folder, the move is skipped and logged, and the user is notified.
     - MusicBrainz lookup (its own "MusicBrainz" tab; the Music tab's "Look up on MusicBrainz…" button opens it for the selected song): for a chosen song, the application searches the MusicBrainz API (using the song's title and artist, which the user can edit) and shows the top 10 matches (title, artist, album, year, genre, length, match score). The user chooses one; its values open in the tag editor for review before saving. Fields MusicBrainz does not provide keep the file's existing value. Requests respect MusicBrainz's rate limit (1 request per second) and identify the application with a User-Agent (optional contact email/URL in Settings).
     - The application should save the updated metadata to the mp3 files as ID3 tags (ID3v2.4, UTF-8 encoded, so all languages are stored correctly).
-    - Album art: out of scope for now; leave blank.
+    - Album art: downloaded mp3s get the YouTube thumbnail as cover art (can be turned off in Settings). In the tag editor (single file) the user can choose an image file as cover art or remove it. Cover art is stored as an ID3 APIC (front cover) frame; other tag edits never remove it.
 
 3. User Interface:
     - The application should have a clean and intuitive user interface that is easy to navigate for users of all experience levels.

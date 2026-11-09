@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (
 
 from ..library import MusicFile, scan_music
 from ..models import Settings, TrackMetadata
-from ..tagging import TagUpdate, apply_tags
+from ..tagging import CoverChange, TagUpdate, apply_tags, write_cover
 from ..musicbrainz import MusicBrainzMatch
 from .common import format_duration, move_to_trash, open_path, reveal_in_folder, run_in_background
 from .tag_editor import TagEditorDialog
@@ -215,7 +215,7 @@ class MusicTab(QWidget):
             return
         changes = dialog.changes()
         if changes:
-            self._save(files, changes)
+            self._save(files, changes, dialog.cover_change())
 
     def lookup_selected(self) -> None:
         paths = self._selected_paths()
@@ -238,9 +238,9 @@ class MusicTab(QWidget):
         )
         if dialog.exec() == TagEditorDialog.DialogCode.Accepted:
             log.info("Applying MusicBrainz match '%s' by %s to %s", match.title, match.artist, file.path.name)
-            self._save([file], dialog.changes())
+            self._save([file], dialog.changes(), dialog.cover_change())
 
-    def _save(self, files: list[MusicFile], changes: dict[str, str]) -> None:
+    def _save(self, files: list[MusicFile], changes: dict[str, str], cover: CoverChange | None = None) -> None:
         music_dir = self._settings().music_dir
 
         def work() -> tuple[list[TagUpdate], list[tuple[Path, str]]]:
@@ -248,6 +248,8 @@ class MusicTab(QWidget):
             for f in files:
                 try:
                     meta = TrackMetadata(**{**f.meta.model_dump(), **changes})
+                    if cover is not None:
+                        write_cover(f.path, cover.data)
                     updates.append(apply_tags(f.path, meta, music_dir))
                 except Exception as exc:
                     errors.append((f.path, str(exc)))
@@ -269,7 +271,7 @@ class MusicTab(QWidget):
         moves = {u.old_path: u.new_path for u in updates if u.moved}
         if moves:
             self.files_moved.emit(moves)
-        problems = [f"• {u.old_path.name}: not moved, {u.move_skipped}" for u in updates if u.move_skipped]
+        problems = [f"• {u.old_path.name}: not renamed or moved, {u.move_skipped}" for u in updates if u.move_skipped]
         problems += [f"• {path.name}: {error}" for path, error in errors]
         for line in problems:
             log.warning(line.removeprefix("• "))

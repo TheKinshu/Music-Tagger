@@ -33,6 +33,6 @@ def test_album_dir_name():
 
 
 def test_track_file_stem():
-    assert track_file_stem(TrackMetadata(artist="Queen", title="Bohemian Rhapsody")) == "Queen - Bohemian Rhapsody"
+    assert track_file_stem(TrackMetadata(artist="Queen", title="Bohemian Rhapsody")) == "Bohemian Rhapsody - Queen"
     assert track_file_stem(TrackMetadata(title="Only Title")) == "Only Title"
     assert track_file_stem(TrackMetadata()) == "Untitled"
