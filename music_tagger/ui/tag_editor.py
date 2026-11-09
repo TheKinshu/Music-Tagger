@@ -20,10 +20,11 @@ from PySide6.QtWidgets import (
 )
 from pydantic import ValidationError
 
+from ..azlyrics import find_lyrics as find_azlyrics
 from ..genius import GeniusClient, GeniusHit
 from ..library import MusicFile
 from ..lyrics import format_lyrics
-from ..models import TrackMetadata
+from ..models import LyricsSource, TrackMetadata
 from .common import run_in_background
 
 FIELDS = (
@@ -70,12 +71,14 @@ class TagEditorDialog(QDialog):
         initial: TrackMetadata | None = None,
         source: str = "",
         genius_token: str = "",
+        lyrics_source: LyricsSource = LyricsSource.AZLYRICS_THEN_GENIUS,
     ):
         """`initial` pre-fills the fields (single file) instead of the file's tags, e.g. from MusicBrainz."""
         super().__init__(parent)
         self.files = files
         self.multi = len(files) > 1
         self.genius_token = genius_token
+        self.lyrics_source = lyrics_source
         self.setWindowTitle(f"Edit tags — {len(files)} files" if self.multi else f"Edit tags — {files[0].path.name}")
         self.setMinimumWidth(520)
 
@@ -142,8 +145,8 @@ class TagEditorDialog(QDialog):
         self.lyrics_edit.setToolTip(LYRICS_TOOLTIP)
         self.lyrics_edit.setPlaceholderText("[Verse 1: Artist]\nFirst line\nSecond line\n\n[Chorus]\n…")
         self.lyrics_edit.setMinimumHeight(220)
-        self.genius_button = QPushButton("Find on Genius…")
-        self.genius_button.setToolTip("Search Genius for this title and artist and fill in the lyrics")
+        self.genius_button = QPushButton("Find lyrics…")
+        self.genius_button.setToolTip("Search for this title and artist (sources are set in Settings) and fill in the lyrics")
         self.genius_button.clicked.connect(self._find_lyrics)
         tidy_button = QPushButton("Tidy")
         tidy_button.setToolTip("Put the lyrics in the Genius layout now (this also happens when you save)")
@@ -166,25 +169,48 @@ class TagEditorDialog(QDialog):
         self.lyrics_status.setText(message)
 
     def _find_lyrics(self) -> None:
+        self._lyrics_errors: list[str] = []
+        self._try_provider(0)
+
+    def _try_provider(self, index: int) -> None:
+        """Try the configured sources in order; a source that fails passes on to the next one."""
+        providers = self.lyrics_source.providers
+        if index >= len(providers):
+            self._set_lyrics_busy("")
+            QMessageBox.warning(self, "Lyrics", "\n".join(self._lyrics_errors) or "No lyrics found.")
+            return
         title, artist = self.edits["title"].text(), self.edits["artist"].text()
+        if providers[index] == "azlyrics":
+            self._set_lyrics_busy("Searching AZLyrics…")
+            run_in_background(
+                lambda: find_azlyrics(title, artist),
+                lambda text: self._on_lyrics_found("AZLyrics", text),
+                lambda error: self._on_provider_failed(index, error),
+            )
+            return
         try:
             client = GeniusClient(self.genius_token)
         except Exception as exc:
-            QMessageBox.information(self, "Genius", str(exc))
+            self._on_provider_failed(index, str(exc))
             return
         self._set_lyrics_busy("Searching Genius…")
         run_in_background(
             lambda: client.search(title, artist),
-            lambda hits: self._on_genius_hits(client, hits),
-            self._on_genius_failed,
+            lambda hits: self._on_genius_hits(client, hits, index),
+            lambda error: self._on_provider_failed(index, error),
         )
 
-    def _on_genius_hits(self, client: GeniusClient, hits: list[GeniusHit]) -> None:
+    def _on_provider_failed(self, index: int, error: str) -> None:
+        if not self.isVisible():
+            return
+        self._lyrics_errors.append(error)
+        self._try_provider(index + 1)
+
+    def _on_genius_hits(self, client: GeniusClient, hits: list[GeniusHit], index: int) -> None:
         if not self.isVisible():
             return
         if not hits:
-            self._set_lyrics_busy("")
-            QMessageBox.information(self, "Genius", "No songs found on Genius. Check the title and artist.")
+            self._on_provider_failed(index, "No songs found on Genius. Check the title and artist.")
             return
         hit = hits[0]
         if len(hits) > 1:
@@ -196,25 +222,24 @@ class TagEditorDialog(QDialog):
                 return
             hit = next(h for h in hits if h.label == label)
         self._set_lyrics_busy(f"Loading lyrics for {hit.label}…")
-        run_in_background(lambda: client.lyrics(hit.url), lambda text: self._on_genius_lyrics(hit, text), self._on_genius_failed)
+        run_in_background(
+            lambda: client.lyrics(hit.url),
+            lambda text: self._on_lyrics_found("Genius", text, hit.label),
+            lambda error: self._on_provider_failed(index, error),
+        )
 
-    def _on_genius_lyrics(self, hit: GeniusHit, text: str) -> None:
+    def _on_lyrics_found(self, source: str, text: str, detail: str = "") -> None:
         if not self.isVisible():
             return
         self._set_lyrics_busy("")
+        name = f"{source} ({detail})" if detail else source
         current = self.lyrics_edit.toPlainText().strip()
         if current and format_lyrics(current) != text and QMessageBox.question(
-            self, "Replace lyrics?", f"Replace the current lyrics with the ones from Genius ({hit.label})?"
+            self, "Replace lyrics?", f"Replace the current lyrics with the ones from {name}?"
         ) != QMessageBox.StandardButton.Yes:
             return
         self.lyrics_edit.setPlainText(text)
-        self.lyrics_status.setText(f"From Genius: {hit.label}")
-
-    def _on_genius_failed(self, error: str) -> None:
-        if not self.isVisible():
-            return
-        self._set_lyrics_busy("")
-        QMessageBox.warning(self, "Genius", error)
+        self.lyrics_status.setText(f"From {name}")
 
     def changes(self) -> dict[str, str]:
         """The fields to write, as typed (validated in accept())."""

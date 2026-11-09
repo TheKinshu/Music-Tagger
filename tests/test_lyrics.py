@@ -70,3 +70,20 @@ def test_parse_search_keeps_only_songs():
 def test_client_falls_back_to_built_in_token():
     assert GeniusClient("  ").token == DEFAULT_TOKEN
     assert GeniusClient(" mine ").token == "mine"
+
+
+def test_azlyrics_url_and_page():
+    from music_tagger.azlyrics import build_url, parse_lyrics_page as parse_az
+
+    assert build_url("Yesterday (Remastered)", "The Beatles") == "https://www.azlyrics.com/lyrics/beatles/yesterday.html"
+    page = "<div><!-- Usage of azlyrics.com content by any third-party lyrics provider is prohibited -->\nLine one<br>\nLine &amp; two<br><br>\n<i>Hook</i>\n</div>"
+    assert parse_az(page) == "Line one\nLine & two\n\nHook"
+    assert parse_az("<html>captcha</html>") == ""
+
+
+def test_lyrics_source_order():
+    from music_tagger.models import LyricsSource, Settings
+
+    assert Settings().lyrics_source.providers == ["azlyrics", "genius"]
+    assert LyricsSource.GENIUS_THEN_AZLYRICS.providers == ["genius", "azlyrics"]
+    assert LyricsSource.GENIUS_ONLY.providers == ["genius"]

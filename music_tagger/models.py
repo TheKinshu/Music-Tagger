@@ -74,6 +74,19 @@ class TrackMetadata(BaseModel):
         return format_lyrics(value)
 
 
+class LyricsSource(StrEnum):
+    """Where "Find lyrics" looks, in order; the later source is only tried if the earlier one fails."""
+
+    AZLYRICS_THEN_GENIUS = "azlyrics_then_genius"
+    GENIUS_THEN_AZLYRICS = "genius_then_azlyrics"
+    AZLYRICS_ONLY = "azlyrics_only"
+    GENIUS_ONLY = "genius_only"
+
+    @property
+    def providers(self) -> list[str]:
+        return self.value.replace("_only", "").split("_then_")
+
+
 class Settings(BaseModel):
     download_dir: Path = Field(default_factory=lambda: Path.home() / "Music" / "Music Tagger")
     default_format: MediaFormat = MediaFormat.MP3
@@ -84,6 +97,7 @@ class Settings(BaseModel):
     prefill_tags_from_youtube: bool = True
     # Optional contact (email or URL) sent to MusicBrainz, which asks clients to identify themselves.
     musicbrainz_contact: str = ""
+    lyrics_source: LyricsSource = LyricsSource.AZLYRICS_THEN_GENIUS
     # Genius API access token, needed to find lyrics (https://genius.com/api-clients).
     genius_token: str = ""
     # Optional folder (or binary path) for FFmpeg when it is not on PATH.

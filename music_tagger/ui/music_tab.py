@@ -210,7 +210,7 @@ class MusicTab(QWidget):
         files = [self._files[str(p)] for p in self._selected_paths() if str(p) in self._files]
         if not files:
             return
-        dialog = TagEditorDialog(files, self.completions(), self, genius_token=self._settings().genius_token)
+        dialog = TagEditorDialog(files, self.completions(), self, lyrics_source=self._settings().lyrics_source, genius_token=self._settings().genius_token)
         if dialog.exec() != TagEditorDialog.DialogCode.Accepted:
             return
         changes = dialog.changes()
@@ -234,7 +234,7 @@ class MusicTab(QWidget):
         merged = TrackMetadata(**{**file.meta.model_dump(), **found})
         dialog = TagEditorDialog(
             [file], self.completions(), self, initial=merged, source="MusicBrainz",
-            genius_token=self._settings().genius_token,
+            lyrics_source=self._settings().lyrics_source, genius_token=self._settings().genius_token,
         )
         if dialog.exec() == TagEditorDialog.DialogCode.Accepted:
             log.info("Applying MusicBrainz match '%s' by %s to %s", match.title, match.artist, file.path.name)

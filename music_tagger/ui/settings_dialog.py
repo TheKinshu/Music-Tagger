@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (
 from pydantic import ValidationError
 
 from ..genius import TOKEN_HELP_URL
-from ..models import MAX_CONCURRENT_DOWNLOADS, MP3_BITRATES, VIDEO_QUALITIES, MediaFormat, Settings
+from ..models import MAX_CONCURRENT_DOWNLOADS, MP3_BITRATES, VIDEO_QUALITIES, LyricsSource, MediaFormat, Settings
 from .download_tab import quality_label
 from .tag_editor import validation_message
 
@@ -111,10 +111,21 @@ class SettingsDialog(QDialog):
             f"Free: sign in at {TOKEN_HELP_URL}, create an API client (any name and website),\n"
             "click \"Generate Access Token\" and paste the token here."
         )
+        self.lyrics_source_combo = QComboBox()
+        for source, label in (
+            (LyricsSource.AZLYRICS_THEN_GENIUS, "AZLyrics, then Genius if not found"),
+            (LyricsSource.GENIUS_THEN_AZLYRICS, "Genius, then AZLyrics if not found"),
+            (LyricsSource.AZLYRICS_ONLY, "AZLyrics only"),
+            (LyricsSource.GENIUS_ONLY, "Genius only"),
+        ):
+            self.lyrics_source_combo.addItem(label, source.value)
+        self.lyrics_source_combo.setCurrentIndex(max(0, self.lyrics_source_combo.findData(settings.lyrics_source.value)))
+        self.lyrics_source_combo.setToolTip("Which sites \"Find lyrics\" searches, and in what order")
         tagging = QGroupBox("Tagging")
         tagging_form = QFormLayout(tagging)
         tagging_form.addRow(self.prefill_check)
         tagging_form.addRow("MusicBrainz contact:", self.mb_contact_edit)
+        tagging_form.addRow("Find lyrics on:", self.lyrics_source_combo)
         tagging_form.addRow("Genius access token:", self.genius_token_edit)
 
         # --- ffmpeg ---
@@ -173,6 +184,7 @@ class SettingsDialog(QDialog):
                 max_concurrent_downloads=self.concurrent_spin.value(),
                 prefill_tags_from_youtube=self.prefill_check.isChecked(),
                 musicbrainz_contact=self.mb_contact_edit.text().strip(),
+                lyrics_source=LyricsSource(self.lyrics_source_combo.currentData()),
                 genius_token=self.genius_token_edit.text().strip(),
                 ffmpeg_location=self.ffmpeg_edit.text().strip(),
             )
