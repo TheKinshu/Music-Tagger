@@ -17,6 +17,15 @@ The tag editor (single file) has a **Lyrics** box. Lyrics are saved in the mp3 (
 
 **Find on Genius…** searches Genius for the title and artist and fills in the lyrics. It needs a free access token: sign in at <https://genius.com/api-clients>, create an API client, click "Generate Access Token" and paste it into Settings → Tagging. The lyrics are read from the Genius web page, so this may stop working if Genius changes their site.
 
+## Windows build (no Python needed)
+
+Windows users can run a prebuilt folder app that bundles Python, all dependencies and FFmpeg.
+
+- **Get it from GitHub:** run the *Build Windows app* workflow (Actions tab → Run workflow), or push a tag like `v1.0`. Download the `MusicTagger-windows` artifact, unzip it and run `MusicTagger.exe`.
+- **Build locally on Windows:** `pip install poetry pyinstaller`, then `poetry install`, optionally put `ffmpeg.exe` and `ffprobe.exe` in `packaging/vendor/ffmpeg/`, then `pyinstaller packaging/music-tagger.spec --noconfirm`. The result is `dist/MusicTagger/`.
+
+Keep the whole unzipped folder together. Windows SmartScreen may warn because the exe is unsigned: click *More info → Run anyway*.
+
 ## Run
 
 ```sh
@@ -61,4 +70,3 @@ tests/
 ## TODO
 
 - Decide how users will update the app and yt-dlp (see Spec.txt section 6).
-- Packaging into an executable (after everything is working).
